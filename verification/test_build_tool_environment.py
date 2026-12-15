@@ -7,7 +7,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import ANY, patch
 
 TOOLS = Path(__file__).resolve().parents[1] / 'gdal4k-engine/tools'
 sys.path.insert(0, str(TOOLS))
@@ -40,12 +40,19 @@ class ConfiguredToolsTest(unittest.TestCase):
                     if str(command[0]) == cmake:
                         raise Configured()
                 args = argparse.Namespace(target=target, jobs=2)
+                # This fixture has synthetic tools and no SDK checkout. The SDK
+                # inventory and clean-tree checks have their own integration tests.
                 with patch.object(builder, 'ROOT', root), patch.object(builder, 'BINARY', binary), \
                      patch.object(builder, 'run', run), \
                      patch.object(builder.subprocess, 'check_output', return_value=builder.VCPKG_REV), \
+                     patch.object(builder, 'prepare_sdk_cache_inputs', return_value='# prepared triplet') as prepare, \
                      patch.dict(os.environ, {'EMSDK': str(root / 'custom sdk')}):
                     with self.assertRaises(Configured):
                         builder.build(args, vcpkg, out, 'source fingerprint', cmake, ninja)
+                prepare.assert_called_once_with(root, vcpkg, out, vcpkg / 'triplets' / (base + '.cmake'),
+                                                None, target, ANY, builder.VCPKG_REV)
+                triplet = binary / 'build/triplets' / ('gdal4k-' + target + '.cmake')
+                self.assertEqual('# prepared triplet', triplet.read_text())
                 configure = commands[-1]
                 self.assertEqual(cmake, configure[0])
                 self.assertIn('-DCMAKE_MAKE_PROGRAM=' + ninja, configure)
