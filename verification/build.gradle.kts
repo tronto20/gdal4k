@@ -1,6 +1,6 @@
 import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
 
-plugins { kotlin("multiplatform") version "2.4.21" }
+plugins { alias(libs.plugins.kotlin.multiplatform) }
 
 val probePrefix = providers.gradleProperty("probePrefix").orElse(layout.projectDirectory.dir("build/native").asFile.absolutePath)
 kotlin {

@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import runpy
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -84,10 +85,12 @@ class CentralLifecycleTest(unittest.TestCase):
 
 
 class PublisherRoutingTest(unittest.TestCase):
-    def run_publisher(self, version='0.1.0', target='mavenCentral', local=False, fail_upload=False, missing_key=False, wrong_binary_version=False):
+    def run_publisher(self, version='0.1.0', target='mavenCentral', local=False, fail_upload=False,
+                      missing_key=False, wrong_binary_version=False, kar_defect=None):
         coordinates = expected_coordinates()
         with tempfile.TemporaryDirectory() as temporary:
             repo = Path(temporary) / 'repo'
+            destination = Path(temporary) / 'destination'
             for coordinate in coordinates:
                 published_version = version
                 if wrong_binary_version and coordinate == 'gdal4k-engine':
@@ -97,16 +100,35 @@ class PublisherRoutingTest(unittest.TestCase):
                 (directory / f'{coordinate}-{published_version}.pom').write_text(
                     '<project xmlns="http://maven.apache.org/POM/4.0.0"><groupId>dev.tronto.gdal4k</groupId>' +
                     f'<artifactId>{coordinate}</artifactId><version>{published_version}</version></project>')
-                (directory / f'{coordinate}-{published_version}.jar').write_bytes(b'fixture')
+                prefix = f'{coordinate}-{published_version}'
+                if coordinate == 'gdal4k':
+                    if kar_defect != 'missing-archive':
+                        (directory / f'{prefix}.kar.xz').write_bytes(b'compressed Kotlin Archive')
+                    if kar_defect != 'missing-metadata':
+                        metadata = {'variants': [{'files': [{'url': f'{prefix}.kar.xz'}]}]}
+                        (directory / f'{prefix}.module').write_text(json.dumps(metadata))
+                    (directory / f'{prefix}-sources.jar').write_bytes(b'sources')
+                    (directory / f'{prefix}-kotlin-tooling-metadata.json').write_text('{}')
+                    (directory / f'{prefix}.kar.xz.sha256').write_text('ignored')
+                    (directory / f'{prefix}.kar.xz.asc').write_text('ignored')
+                    (directory / f'{prefix}.xz').write_text('unrelated')
+                else:
+                    extension = {'gdal4k-android': 'aar', 'gdal4k-runtime-js': 'klib'}.get(coordinate, 'jar')
+                    (directory / f'{prefix}.{extension}').write_bytes(b'fixture')
             arguments = ['publish.py', '--repo', str(repo)]
             if local:
-                arguments += ['--destination', str(Path(temporary) / 'destination')]
+                arguments += ['--destination', str(destination)]
             events = self.events = []
 
-            def upload(*args, **kwargs):
+            def upload(command, **kwargs):
                 events.append('upload')
                 if fail_upload:
                     raise subprocess.CalledProcessError(1, ['fixture-gradle'])
+                project = Path(command[command.index('-p') + 1])
+                items = json.loads((project / 'artifacts.json').read_text())
+                self.artifacts = {item['coordinate'][1]: item['artifacts'] for item in items}
+                if local:
+                    self.stage_api(destination, version, kar_defect)
 
             def finalize():
                 events.append('finalize')
@@ -118,6 +140,49 @@ class PublisherRoutingTest(unittest.TestCase):
             with patch.dict(os.environ, environment, clear=True), patch('sys.argv', arguments), patch('subprocess.run', side_effect=upload), patch.object(CentralRelease, 'finalize', side_effect=finalize), contextlib.redirect_stdout(io.StringIO()):
                 runpy.run_path(str(ROOT / 'publish.py'), run_name='__main__')
             return events
+
+    def stage_api(self, destination, version, defect):
+        directory = destination / 'dev/tronto/gdal4k/gdal4k' / version
+        directory.mkdir(parents=True)
+        published = version.replace('SNAPSHOT', '20260701.120000-2')
+        snapshots = []
+        for artifact in self.artifacts['gdal4k']:
+            if artifact['classifier']:
+                continue
+            extension = artifact['extension']
+            output = directory / f'gdal4k-{published}.{extension}'
+            shutil.copyfile(artifact['file'], output)
+            if extension == defect:
+                output.write_bytes(b'damaged upload')
+            if defect == 'snapshot' and extension == 'kar.xz':
+                extension = 'xz'
+            snapshots.append(f'<snapshotVersion><extension>{extension}</extension><value>{published}</value></snapshotVersion>')
+        if version.endswith('SNAPSHOT'):
+            (directory / 'maven-metadata.xml').write_text(
+                '<metadata><versioning><snapshotVersions>' + ''.join(snapshots) +
+                '</snapshotVersions></versioning></metadata>')
+
+    def test_kar_and_platform_artifacts_retain_maven_extensions_and_classifiers(self):
+        for options in [{}, {'local': True, 'version': '0.1.0-SNAPSHOT'}]:
+            with self.subTest(options=options):
+                self.run_publisher(**options)
+                self.assertCountEqual(
+                    [(item['extension'], item['classifier']) for item in self.artifacts['gdal4k']],
+                    [('kar.xz', ''), ('module', ''), ('jar', 'sources'), ('json', 'kotlin-tooling-metadata')])
+                for module, extension in [('gdal4k-jvm', 'jar'), ('gdal4k-android', 'aar'), ('gdal4k-runtime-js', 'klib')]:
+                    self.assertEqual(self.artifacts[module][0]['extension'], extension)
+
+    def test_missing_kar_or_metadata_fails_before_upload_even_with_sources(self):
+        for defect in ['missing-archive', 'missing-metadata']:
+            with self.subTest(defect=defect):
+                with self.assertRaisesRegex(SystemExit, 'Missing tested Kotlin Archive'):
+                    self.run_publisher(kar_defect=defect)
+                self.assertEqual(self.events, [])
+
+    def test_kar_roundtrip_rejects_damaged_archive_metadata_or_wrong_snapshot_extension(self):
+        for defect in ['kar.xz', 'module', 'snapshot']:
+            with self.subTest(defect=defect), self.assertRaisesRegex(SystemExit, 'Kotlin Archive'):
+                self.run_publisher(version='0.1.0-SNAPSHOT', local=True, kar_defect=defect)
 
     def test_release_upload_finishes_before_finalization(self):
         self.assertEqual(self.run_publisher(), ['upload', 'finalize'])

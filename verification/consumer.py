@@ -13,7 +13,7 @@ import tempfile
 import time
 from pathlib import Path
 from jvm_binaries import JVM_BINARIES, host_binary
-from publication_versions import ENGINE_TARGETS, library_version_from_repo
+from publication_versions import ENGINE_TARGETS, kotlin_version, library_publication_tasks, library_version_from_repo
 from consumer_evidence import preserve_consumer_evidence, consumer_workspace, PhaseRecorder, consumer_failure_guard, restore_hidden_paths
 from command_evidence import run_with_evidence
 from jvm_hang_diagnostics import prepare_jvm_hang_diagnostics
@@ -48,10 +48,7 @@ repo=a.repo.resolve(); target=a.target; title=target[0].upper()+target[1:]
 gradle=ROOT/('gradlew.bat' if os.name=='nt' else 'gradlew')
 def run(args,**kwargs):subprocess.run([str(x) for x in args],check=True,**kwargs)
 if not a.no_publish:
- tasks=[]
- modules=['gdal4k','gdal4k-runtime']
- for module in modules:
-  tasks += [f':{module}:publishKotlinMultiplatformPublicationToMavenLocal',f':{module}:publish{title}PublicationToMavenLocal']
+ tasks = library_publication_tasks(target)
  tasks += [':gdal4k-engine:publishKotlinMultiplatformPublicationToMavenLocal']
  if target.lower().replace('wasmjs','wasm-js') in ENGINE_TARGETS:tasks += [f':gdal4k-engine:publish{title}PublicationToMavenLocal']
  if target=='jvm' and binaries:tasks += ['-Pgdal4kJvmClassifiers='+','.join(binaries)]
@@ -136,7 +133,8 @@ with consumer_failure_guard(destination,phase_recorder=phases), consumer_workspa
  android='id("com.android.kotlin.multiplatform.library") version "8.11.2"' if target=='android' else ''
  if target=='jvm':declaration='jvm()';task='jvmTest'
  elif target in ['js','wasmJs']:
-  declaration=target+' { nodejs { testTask { useMocha { timeout="180s" } } }; browser { testTask { useKarma { useChromeHeadless() } } } }'
+  node = 'nodejs()' if target == 'wasmJs' else 'nodejs { testTask { useMocha { timeout="180s" } } }'
+  declaration=target+' { '+node+'; browser { testTask { useKarma { useChromeHeadless() } } } }'
   task=target+('BrowserTest' if a.browser else 'NodeTest')
  elif target=='android':
   declaration='''androidLibrary { namespace="consumer.gdal4k"; compileSdk=35; minSdk=28
@@ -148,7 +146,7 @@ withDeviceTestBuilder { sourceSetTreeName="test" }.configure { instrumentationRu
    declaration=target+' { testRuns["test"].deviceId = '+json.dumps(a.ios_device)+' }'
   task='linkDebugTest'+title if a.compile_only else target+'Test'
  extra='getByName("androidDeviceTest").dependencies { implementation("androidx.test:runner:1.6.2") }\n' if target=='android' else ''
- build='''plugins { kotlin("multiplatform") version "2.4.21"; '''+android+''' }
+ build='''plugins { kotlin("multiplatform") version '''+json.dumps(kotlin_version())+'''; '''+android+''' }
 repositories {
     exclusiveContent { forRepository { maven { url=uri('''+json.dumps(repo.as_uri())+''') } }; filter { includeGroup("dev.tronto.gdal4k") } }
     google(); mavenCentral()

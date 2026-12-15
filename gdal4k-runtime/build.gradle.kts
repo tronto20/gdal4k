@@ -18,7 +18,7 @@ kotlin {
         }
     }
     js { nodejs { testTask { useMocha { timeout = "120s" } } }; browser { testTask { useKarma { useChromeHeadless() } } } }
-    wasmJs { nodejs { testTask { useMocha { timeout = "240s" } } }; browser { testTask { useKarma { useChromeHeadless() } } } }
+    wasmJs { nodejs(); browser { testTask { useKarma { useChromeHeadless() } } } }
     macosArm64(); linuxX64(); linuxArm64(); mingwX64(); iosArm64()
     iosSimulatorArm64 { testRuns["test"].deviceId = providers.gradleProperty("iosDevice").orElse("iPhone 16").get() }
     applyDefaultHierarchyTemplate {
@@ -93,4 +93,24 @@ dependencies {
 tasks.matching { it.name in setOf("jsNodeTest", "jsBrowserTest", "wasmJsNodeTest", "wasmJsBrowserTest") }.configureEach {
     dependsOn(":gdal4k-engine:buildEngineWeb")
     inputs.dir(rootProject.project(":gdal4k-engine").layout.buildDirectory.dir("generated/web/assets"))
+}
+
+// KGP 2.5 rewrites project dependencies to platform POMs even when the
+// dependency publishes those targets only in its root Kotlin Archive.
+publishing.publications.withType<MavenPublication>().configureEach {
+    if (name !in setOf("kotlinMultiplatform", "jvm", "android")) {
+        val platformApi = artifactId.replaceFirst("gdal4k-runtime-", "gdal4k-")
+        pom.withXml {
+            val dependencies = asElement().getElementsByTagName("dependency")
+            for (index in 0 until dependencies.length) {
+                val dependency = dependencies.item(index) as org.w3c.dom.Element
+                val id = dependency.getElementsByTagName("artifactId").item(0)
+                if (dependency.getElementsByTagName("groupId").item(0).textContent == "dev.tronto.gdal4k" &&
+                    id.textContent == platformApi) {
+                    id.textContent = "gdal4k"
+                    dependency.appendChild(dependency.ownerDocument.createElement("type")).textContent = "kar.xz"
+                }
+            }
+        }
+    }
 }

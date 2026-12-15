@@ -8,7 +8,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 from jvm_binaries import JVM_BINARIES
-from publication_versions import ANDROID_ENGINE, ENGINE_COORDINATES, library_version_from_repo
+from publication_versions import ANDROID_ENGINE, ENGINE_COORDINATES, kotlin_version, library_version_from_repo
 
 ROOT = Path(__file__).resolve().parent.parent
 TARGETS = ['jvm', 'android', 'js', 'wasmJs', 'macosArm64', 'linuxX64', 'linuxArm64', 'mingwX64', 'iosArm64', 'iosSimulatorArm64']
@@ -33,7 +33,7 @@ with tempfile.TemporaryDirectory(prefix='gdal4k-engine-consumer-') as temporary:
     project = Path(temporary)
     (project/'settings.gradle.kts').write_text('pluginManagement { repositories { mavenCentral(); google(); gradlePluginPortal() } }\nrootProject.name="common-engine-consumer"\n')
     build = '''import org.gradle.api.artifacts.component.ModuleComponentIdentifier
-plugins { kotlin("multiplatform") version "2.4.21"; ''' + android + ''' }
+plugins { kotlin("multiplatform") version ''' + json.dumps(kotlin_version()) + '''; ''' + android + ''' }
 repositories {
     exclusiveContent { forRepository { maven { url=uri(''' + json.dumps(repo.as_uri()) + ''') } }; filter { includeGroup("dev.tronto.gdal4k") } }
     mavenCentral(); google()

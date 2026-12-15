@@ -135,12 +135,15 @@ def create_transfer(root, snapshot, destination):
     files |= {p for p in repo.rglob('*') if p.is_file()}
     if not any(p.suffix == '.pom' for p in files if p.is_relative_to(repo)):
         raise ValueError('Missing isolated profile Maven outputs')
-    for name in ['verification/build/arrow-ipc-regression/arrow-ipc-check',
+    # The ARM host cannot republish the Native KLIBs. Retain the producer
+    # archive for comparison with the isolated Maven publication on that host.
+    for name in ['gdal4k/build/kar/gdal4k.kar.xz',
+                 'verification/build/arrow-ipc-regression/arrow-ipc-check',
                  'verification/results/arrow-ipc-build-linux-arm64.json',
                  f'gdal4k-engine/build/engine/{TARGET}/cmake/gdal4k_http_probe']:
         path = snapshot / name
         if not path.is_file():
-            raise ValueError('Missing actual cross-produced probe: ' + name)
+            raise ValueError('Missing cross-produced artifact: ' + name)
         files.add(path)
     metadata = {}
     for path in sorted(files):

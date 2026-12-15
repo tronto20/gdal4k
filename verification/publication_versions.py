@@ -1,4 +1,6 @@
 """Coordinate policy for independently selected GDAL engine publications."""
+from pathlib import Path
+import tomllib
 import xml.etree.ElementTree as ET
 
 LIBRARY_TARGETS = ['jvm','android','js','wasm-js','macosarm64','linuxx64','linuxarm64','mingwx64','iosarm64','iossimulatorarm64']
@@ -20,8 +22,37 @@ def is_binary_module(module):
     return module == 'gdal4k-engine' or module.startswith('gdal4k-engine-')
 
 
+def kotlin_version():
+    with (Path(__file__).resolve().parents[1] / 'gradle/libs.versions.toml').open('rb') as catalog:
+        return tomllib.load(catalog)['versions']['kotlin']
+
+
+def library_target_modules(target):
+    # The API's JS, Wasm and Native KLIBs live inside the root Kotlin Archive.
+    suffix = target.lower().replace('wasmjs', 'wasm-js')
+    if suffix not in LIBRARY_TARGETS:
+        raise ValueError('Unknown library target ' + target)
+    modules = ['gdal4k-runtime']
+    if suffix in ('jvm', 'android'):
+        modules.append('gdal4k')
+    return modules
+
+
+def library_target_coordinates(target):
+    suffix = target.lower().replace('wasmjs', 'wasm-js')
+    return [module + '-' + suffix for module in library_target_modules(target)]
+
+
+def library_publication_tasks(target):
+    title = target[0].upper() + target[1:]
+    tasks = [f':{m}:publishKotlinMultiplatformPublicationToMavenLocal' for m in ('gdal4k', 'gdal4k-runtime')]
+    tasks += [f':{m}:publish{title}PublicationToMavenLocal' for m in library_target_modules(target)]
+    return tasks
+
+
 def expected_coordinates():
-    return {m+s for m in ['gdal4k','gdal4k-runtime'] for s in ['', *['-'+t for t in LIBRARY_TARGETS]]} | {'gdal4k-engine', ANDROID_ENGINE} | set(ENGINE_COORDINATES.values())
+    targets = {m for t in LIBRARY_TARGETS for m in library_target_coordinates(t)}
+    return {'gdal4k', 'gdal4k-runtime', 'gdal4k-engine', ANDROID_ENGINE} | targets | set(ENGINE_COORDINATES.values())
 
 
 def library_version_from_repo(repo):

@@ -38,8 +38,8 @@ class Publications:
         library = ('gdal4k.dll' if target.startswith('windows') else
                    'libgdal4k.dylib' if target.startswith('macos') else 'libgdal4k.so')
         self.base = self.repo / 'dev/tronto/gdal4k'
-        coordinates = {module + suffix for module in ['gdal4k', 'gdal4k-runtime']
-                       for suffix in ['', '-jvm', '-' + native]} | {'gdal4k-engine', native_engine}
+        coordinates = {'gdal4k', 'gdal4k-jvm', 'gdal4k-runtime', 'gdal4k-runtime-jvm',
+                       'gdal4k-runtime-' + native, 'gdal4k-engine', native_engine}
         ns = '{http://maven.apache.org/POM/4.0.0}'
         for coordinate in coordinates:
             pom = self.base / coordinate / self.version / f'{coordinate}-{self.version}.pom'
@@ -52,6 +52,11 @@ class Publications:
             for key, value in [('groupId','dev.tronto.gdal4k'), ('artifactId','gdal4k'), ('version',self.version)]:
                 ET.SubElement(dependency, ns + key).text = value
             ET.ElementTree(xml).write(pom)
+        self.kar = self.base / 'gdal4k' / self.version / f'gdal4k-{self.version}.kar.xz'
+        producer_kar = self.snapshot / 'gdal4k/build/kar/gdal4k.kar.xz'
+        producer_kar.parent.mkdir(parents=True)
+        producer_kar.write_bytes(b'unit-only API archive identity')
+        self.kar.write_bytes(producer_kar.read_bytes())
         self.jars = {}
         for module in ['gdal4k', 'gdal4k-runtime']:
             data = b'unit-only class identity: ' + module.encode()
@@ -81,7 +86,8 @@ class PublicationBindingsTests(unittest.TestCase):
             with self.subTest(target=target), tempfile.TemporaryDirectory() as temporary:
                 fixture = Publications(Path(temporary), target)
                 result = fixture.verify()
-                self.assertEqual(8, len(result['coordinates']))
+                self.assertEqual(7, len(result['coordinates']))
+                self.assertEqual(digest(fixture.kar.read_bytes()), result['apiKarSha256'])
                 self.assertEqual(digest(fixture.jni), result['jniSha256'])
                 self.assertEqual(digest(fixture.native), result['nativeSha256'])
                 self.assertEqual(2, len(result['compiledProductionSha256']))
@@ -95,11 +101,13 @@ class PublicationBindingsTests(unittest.TestCase):
             with self.assertRaises(AssertionError):
                 fixture.verify()
 
-    def test_changed_packaged_classes_jni_and_native_archive_are_rejected(self):
-        for changed in ['classes', 'jni', 'native']:
+    def test_changed_api_archive_packaged_classes_jni_and_native_archive_are_rejected(self):
+        for changed in ['kar', 'classes', 'jni', 'native']:
             with self.subTest(changed=changed), tempfile.TemporaryDirectory() as temporary:
                 fixture = Publications(Path(temporary), 'windows-amd64')
-                if changed == 'classes':
+                if changed == 'kar':
+                    fixture.kar.write_bytes(b'changed API archive')
+                elif changed == 'classes':
                     archive(fixture.jars['gdal4k'], {'dev/gdal4k/Unit.class':b'changed packaged class'})
                 elif changed == 'jni':
                     archive(fixture.engine_jar, {fixture.resource:b'changed packaged JNI'})

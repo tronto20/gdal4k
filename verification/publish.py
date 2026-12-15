@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Publish the complete, already tested repository without rebuilding on another host."""
 import argparse
+import filecmp
 import json
 import os
 import subprocess
@@ -11,6 +12,26 @@ from central_release import CentralRelease
 from publication_versions import expected_coordinates, validate_versions
 
 ROOT=Path(__file__).resolve().parent.parent
+
+
+def verify_kar_roundtrip(source, destination, version):
+    """Resolve the current Maven snapshot, even when older uploads are still present."""
+    published_version = version
+    if version.endswith('SNAPSHOT'):
+        metadata = ET.parse(destination / 'maven-metadata.xml')
+        versions = {entry.findtext('extension'): entry.findtext('value')
+                    for entry in metadata.findall('versioning/snapshotVersions/snapshotVersion')
+                    if not entry.findtext('classifier')}
+        published_version = versions.get('kar.xz')
+        if not published_version or published_version != versions.get('module'):
+            raise SystemExit('Missing or inconsistent Kotlin Archive snapshot metadata')
+    for extension in ('kar.xz', 'module'):
+        original = source / f'gdal4k-{version}.{extension}'
+        published = destination / f'gdal4k-{published_version}.{extension}'
+        if not published.is_file() or not filecmp.cmp(original, published, shallow=False):
+            raise SystemExit('Republished Kotlin Archive or metadata differs from tested file: '+str(original))
+
+
 p=argparse.ArgumentParser(description=__doc__)
 p.add_argument('--repo',type=Path,default=ROOT/'verification/build/consumer-maven')
 p.add_argument('--destination',type=Path,help='Local verification repository; never contacts a remote server')
@@ -25,12 +46,21 @@ for directory in sorted(base.iterdir()):
     pom=poms[0]; xml=ET.parse(pom).getroot(); ns={'m':'http://maven.apache.org/POM/4.0.0'}
     coordinate=[xml.findtext('m:'+k,namespaces=ns) for k in ['groupId','artifactId','version']]
     prefix=coordinate[1]+'-'+coordinate[2]
+    if coordinate[1] == 'gdal4k':
+        for suffix in ('.kar.xz', '.module'):
+            if not (pom.parent / (prefix + suffix)).is_file():
+                raise SystemExit('Missing tested Kotlin Archive or metadata: ' + prefix + suffix)
     artifacts=[]
     for f in sorted(pom.parent.iterdir()):
-        if f.suffix not in ['.jar','.klib','.aar','.module']:continue
-        if not f.stem.startswith(prefix):raise SystemExit('Unexpected artifact '+str(f))
-        classifier=f.stem[len(prefix):].removeprefix('-')
-        artifacts.append({'file':str(f),'extension':f.suffix[1:],'classifier':classifier})
+        # Keep Kotlin 2.5's full extension in Maven snapshot metadata and signatures.
+        suffix = '.kar.xz' if f.name.endswith('.kar.xz') else f.suffix
+        if suffix not in ('.jar', '.klib', '.aar', '.module', '.kar.xz') and f.name != prefix + '-kotlin-tooling-metadata.json':
+            continue
+        stem = f.name.removesuffix(suffix)
+        if stem != prefix and not stem.startswith(prefix + '-'):
+            raise SystemExit('Unexpected artifact ' + str(f))
+        classifier = stem[len(prefix):].removeprefix('-')
+        artifacts.append({'file': str(f), 'extension': suffix[1:], 'classifier': classifier})
     if not artifacts:raise SystemExit('Missing tested payload '+str(pom))
     items.append({'coordinate':coordinate,'pom':str(pom),'artifacts':artifacts})
 
@@ -91,6 +121,9 @@ if(central && !snapshot) signing {
 '''
     (project/'build.gradle').write_text(build)
     subprocess.run([str(ROOT/('gradlew.bat' if os.name=='nt' else 'gradlew')),'-p',str(project),'--console=plain','publish'],check=True)
+
+if a.destination:
+    verify_kar_roundtrip(base/'gdal4k'/version, a.destination/'dev/tronto/gdal4k/gdal4k'/version, version)
 
 if release:
     deployment=release.finalize()

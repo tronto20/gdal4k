@@ -92,6 +92,7 @@ class TransferTest(unittest.TestCase):
                 arm.save(build / 'engine/linux-arm64' / name,
                          dict(unitTransportOnly=True, context=tree.relative_to(root).as_posix(), name=name))
         files = {'gdal4k-runtime/build/bin/linuxArm64/debugTest/test.kexe': bytes(binary),
+                 'gdal4k/build/kar/gdal4k.kar.xz': b'unit producer archive',
                  'verification/results/published-consumer-linuxArm64/bin/linuxArm64/debugTest/test.kexe': bytes(binary),
                  'verification/build/consumer-maven/dev/tronto/gdal4k/unit/0/unit.pom': b'<unit/>',
                  'verification/build/arrow-ipc-regression/arrow-ipc-check': bytes(binary),
@@ -127,6 +128,7 @@ class TransferTest(unittest.TestCase):
             self.assertEqual(manifest,restored)
             binary=runtime/restored['consumerBinary']
             self.assertEqual(0o755,binary.stat().st_mode&0o777)
+            self.assertEqual(b'unit producer archive', (snapshot / 'gdal4k/build/kar/gdal4k.kar.xz').read_bytes())
             self.assertTrue(json.loads((snapshot/'verification/results/published-consumer-linuxArm64/result.json').read_text())['compiled_only'])
             self.assertFalse((snapshot/'gdal4k-engine/build/engine/linux-arm64/installed').exists())
             for tree in [runtime, snapshot]:

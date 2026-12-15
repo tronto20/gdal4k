@@ -2,12 +2,24 @@
 
 `gdal4k`는 공통 인터페이스, `gdal4k-runtime`은 모든 타깃의 구현입니다. 앱은 `gdal4k-runtime`과 엔진을 추가하며, 공통 인터페이스는 runtime을 통해 함께 제공됩니다. JVM 엔진은 `gdal4k-jvm-binaries` 모듈에서 리소스 JAR로 만들고 `gdal4k-engine` 루트 좌표의 classifier로 게시합니다. 소비 앱에는 GDAL, vcpkg, Emscripten, CMake가 필요하지 않습니다. 이 도구들은 라이브러리를 소스에서 만드는 producer에만 필요합니다.
 
+## API 배포 확인
+
+```sh
+./gradlew :gdal4k:packKotlinArchive
+./gradlew -Dmaven.repo.local="$PWD/verification/build/api-maven" :gdal4k:publishKotlinMultiplatformPublicationToMavenLocal
+python3 verification/check-optional-binaries.py --repo verification/build/api-maven --partial
+```
+
+`gdal4k/build/kar/gdal4k.kar.xz`에 공통 메타데이터와 JS, wasmJs, 6개 Native 타깃의 API 구현이 들어갑니다.
+Kotlin 2.5.0에서 이 배포 형식은 실험 단계입니다. 전체 저장소 검증은 KAR과 Gradle 메타데이터의 일치 여부,
+타깃별 코드 누락, 엔진 바이너리 혼입을 검사합니다. 기존 2.4 배포본과 같은 버전을 테스트할 때는 별도 Maven 디렉터리를 사용하세요.
+
 ## 고정된 소스
 
 - GDAL 3.12.4 및 JPEG XL을 포함하는 `engine/vcpkg.json`과 `ports` overlay
 - vcpkg `3cd21e48a75f67acfef289da52893ce79144aaa1`
 - 웹: Emscripten 4.0.23 (`emsdk` commit `c0bb220cb6e6f4e0fabb6f6db9efd53390ef5e56`)
-- Linux/Windows: Kotlin/Native 2.4.21에 포함된 sysroot / C++ ABI를 사용
+- Linux/Windows: Kotlin/Native 2.5.0에 포함된 sysroot / C++ ABI를 사용
 - Android: NDK r28c, API 28 이상, 16 KiB 정렬
 - Apple: macOS 11 / iOS 15 이상. Kotlin/Native 자체 지원 범위도 적용됩니다.
 
@@ -15,7 +27,7 @@
 
 ## Producer 로컬 실행
 
-JDK 21, Python 3, Git, 플랫폼 SDK가 필요합니다.
+JDK 21, Python 3.11 이상, Git, 플랫폼 SDK가 필요합니다.
 
 ```sh
 python3 -m venv verification/tools/python
