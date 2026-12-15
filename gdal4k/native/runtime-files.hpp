@@ -72,8 +72,8 @@ inline CPLJSONObject readMemoryFile(const CPLJSONObject& args) {
     if (activeBinary) { binaryOutput(data, static_cast<size_t>(size)); return value(static_cast<int>(size)); }
     return numbers(data, size);
 }
-// GDALWarp's CreateCopy path (including COG) materializes a temporary GTiff.
-// Without CPL_TMPDIR it can use the process cwd, which is read-only on Android.
+// Warp with CreateCopy (including COG) and Selafin feature writes use temporary files.
+// Without CPL_TMPDIR they can use the process cwd, which is read-only on Android.
 // Use the output filesystem rather than staging a direct output in memory.
 struct OutputTemporaryDirectory {
     char** previous = nullptr;
@@ -220,7 +220,8 @@ inline void convertDatasetPath(GDALDatasetH dataset, const CPLJSONObject& args, 
     options.add(operation == "vector" ? "-f" : "-of"); options.add(args.GetString("driver"));
     GDALDatasetH result = nullptr;
     int usageError = 0;
-    OutputTemporaryDirectory temporary(path, operation == "warp");
+    const bool selafin = operation == "vector" && EQUAL(args.GetString("driver").c_str(), "Selafin");
+    OutputTemporaryDirectory temporary(path, operation == "warp" || selafin);
     if (operation == "translate") {
         auto opts = GDALTranslateOptionsNew(options.list, nullptr); fileEnsure(opts != nullptr, "Invalid translate options");
     GDALTranslateOptionsSetProgress(opts, progress, activeProgress);

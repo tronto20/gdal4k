@@ -69,7 +69,8 @@ class PortableVectorFormatsTest {
         val line = """{"type":"LineString","coordinates":[[12,45],[13,46]]}"""
         read("DGN", convert("DGN", "sites.dgn", "{}", line)) {
             assertEquals(4, it.getFieldAsInteger("Type"))
-            checkLine(it)
+            // DGN reconstructs floating coordinates from integer units and the seed origin.
+            checkLine(it, tolerance = 1e-10)
         }
     }
 
@@ -329,12 +330,17 @@ class PortableVectorFormatsTest {
         }
     }
 
-    private suspend fun checkLine(feature: Feature) {
+    private suspend fun checkLine(feature: Feature, tolerance: Double = 0.0) {
         requireNotNull(feature.getGeometryRef()).use {
             assertEquals("LINESTRING", it.getGeometryName())
             assertEquals(2, it.getPointCount())
-            assertContentEquals(doubleArrayOf(12.0, 45.0, 0.0), it.getPoint(0))
-            assertContentEquals(doubleArrayOf(13.0, 46.0, 0.0), it.getPoint(1))
+            for (index in 0..1) {
+                val point = it.getPoint(index)
+                assertEquals(3, point.size)
+                assertEquals(12.0 + index, point[0], tolerance)
+                assertEquals(45.0 + index, point[1], tolerance)
+                assertEquals(0.0, point[2])
+            }
         }
     }
 }
