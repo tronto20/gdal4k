@@ -14,6 +14,7 @@ from jvm_binaries import JVM_BINARIES, host_binary
 from publication_versions import ANDROID_ENGINE, ENGINE_COORDINATES, ENGINE_TARGETS
 from command_evidence import run_with_evidence
 from archive_transport import write_archive
+from driver_checks import write_report as check_drivers
 
 ROOT = Path(__file__).resolve().parent.parent
 BUILD = ROOT/'gdal4k-engine/build'
@@ -175,6 +176,8 @@ def main():
         run(sys.executable, ROOT/'verification/audit-engine.py', PLATFORMS[target])
         publish(target)
         consumer(target,*(['--compile-only'] if cross else []),*(['--ios-device',a.ios_device] if a.ios_device else []))
+        if not cross:
+            check_drivers(target)
         stage(target,[PLATFORMS[target]],[target],include_tests=target=='linuxArm64',archive_format=a.archive_format)
     elif target=='web':
         run('node', ROOT/'verification/web-output-modes.mjs')
@@ -184,6 +187,8 @@ def main():
         run(sys.executable, ROOT/'verification/audit-engine.py', 'web')
         for t in ['js','wasmJs']:
             publish(t);consumer(t);consumer(t,'--browser')
+            check_drivers(t)
+            check_drivers(t + '-browser')
             run(sys.executable, ROOT/'verification/web-inputs.py', '--repo', REPO, '--target', t)
             run(sys.executable, ROOT/'verification/web-inputs.py', '--repo', REPO, '--target', t, '--http-policy')
             run(sys.executable, ROOT/'verification/related-inputs.py', '--repo', REPO, '--target', t)
@@ -218,6 +223,7 @@ def main():
             actual={name for name in z.namelist() if name.startswith('jni/') and name.endswith('.so')}
             if actual!=expected:raise RuntimeError(f'Unexpected Android AAR libraries: {sorted(actual)}; expected {sorted(expected)}')
         consumer('jvm')
+        check_drivers('jvm')
         consumer('jvm', '--expect-missing-jvm-binary')
         wrong_binary = next(b for b in JVM_BINARIES if b != host_binary())
         consumer('jvm', '--jvm-binary', wrong_binary, '--expect-missing-jvm-binary')
@@ -229,6 +235,7 @@ def main():
         published=ROOT/'verification/build/publish-roundtrip'
         run(sys.executable, ROOT/'verification/publish.py','--repo',REPO,'--destination',published)
         run(sys.executable, ROOT/'verification/consumer.py','--target','jvm','--no-publish','--repo',published)
+        check_drivers('jvm')
         run(sys.executable, ROOT/'verification/engine-consumer.py', '--repo', published, '--targets', 'jvm', '--jvm-binary', host_binary())
         stage('complete-maven',targets=[*PLATFORMS,'js','wasmJs','jvm','android'],include_root=True,archive_format=a.archive_format)
         stage('jvm-maven',targets=['jvm'],include_root=True,archive_format=a.archive_format)
@@ -238,10 +245,10 @@ def main():
         gradle(':gdal4k:jvmTest', ':gdal4k-runtime:jvmTest',
                options=['-Pgdal4kVerifiedStagedEngine=linux-arm64'])
         native=ROOT/'gdal4k-runtime/build/bin/linuxArm64/debugTest/test.kexe'
-        run(native)
         binaries=list((ROOT/'verification/results/published-consumer-linuxArm64/bin').glob('**/test.kexe'))
         if len(binaries)!=1:raise RuntimeError('Missing independent consumer executable')
-        run(binaries[0])
+        run(sys.executable, ROOT/'verification/native_driver_checks.py', native, binaries[0])
         consumer('jvm')
+        check_drivers('jvm')
 
 if __name__=='__main__':main()

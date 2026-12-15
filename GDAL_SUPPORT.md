@@ -1,12 +1,12 @@
 # GDAL coverage goal
 
-gdal4k aims to expose the public functionality of its pinned GDAL version on every platform that gdal4k supports. JVM is the first target for complete support. The current upstream baseline is GDAL 3.12.4; changing that baseline requires a new compatibility assessment.
+gdal4k aims to expose the public functionality of its pinned GDAL version on every platform that gdal4k supports. The [default driver tests](verification/platform-functional-verification.md#portable-driver-tests) cover JVM, Kotlin/Native, JS and wasmJs together. The current upstream baseline is GDAL 3.12.4. Changing that baseline requires a new compatibility assessment.
 
 The coordinate, vector-column, file-transfer, multidimensional-transfer, HTTP, footprint, tile-index and multidimensional-conversion workstreams are delivery milestones toward this goal. Completing those workstreams does not establish complete GDAL coverage.
 
-## JVM first
+## JVM engine coverage
 
-The first complete-support acceptance matrix must cover the four existing JVM engine classifiers: Linux x64 glibc, Linux ARM64 glibc, macOS ARM64 and Windows x64. For each public API family, algorithm and driver capability, record the exposed Kotlin operation, engine build configuration, representative fixture, source test, independent published-consumer test and actual host execution evidence.
+Complete JVM support requires all four existing JVM engine classifiers (Linux x64 glibc, Linux ARM64 glibc, macOS ARM64 and Windows x64). For each public API family, algorithm and driver capability, record the exposed Kotlin operation, engine build configuration, representative fixture, source test, independent published-consumer test and actual host execution evidence.
 
 Generated adapters cover the declared Kotlin interfaces. Successful generation alone does not establish coverage of the upstream GDAL API. Likewise, a driver being registered does not prove its read, create, update, metadata, type or algorithm capabilities.
 
@@ -16,7 +16,7 @@ The Linux x64 glibc combined profile was verified and merged in PR38; macOS ARM6
 
 Linux ARM64 combined verification uses an x64 cross producer and a separate actual ARM64 JVM/Native execution job. Transferred source, complete engine hashes and isolated packages must match before normal JVM tasks accept the staged engine; Native compilation and actual execution retain separate receipts. PR41 completed these requirements with actual source/published JVM and Native execution and owned-provider cleanup. PR42 completed Windows x64 combined verification with actual source/published consumers, portable owned PostGIS cleanup, Windows kernel/process evidence, Schannel revocation controls and Winsock2 imports. Its tested head was merged and confirmed as an ancestor of fetched main. The remaining API/driver acceptance matrix and full GDAL support are incomplete.
 
-## Extend the same contracts to the other current platforms
+## Shared API contracts and platform limits
 
 The existing targets also include six Kotlin/Native variants, Android ARM64, and JavaScript and wasmJs in Node and browsers. Functionality should use the same public contracts across these targets, with explicit platform access and resource-lifetime rules.
 

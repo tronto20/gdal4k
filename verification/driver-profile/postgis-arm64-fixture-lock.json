@@ -1461,7 +1461,7 @@
       "version": "3.6.4+dfsg-2.pgdg12+1",
       "architecture": "arm64",
       "repository": "pgdg",
-      "url": "https://apt.postgresql.org/pub/repos/apt/pool/main/p/postgis/postgresql-17-postgis-3_3.6.4+dfsg-2.pgdg12+1_arm64.deb",
+      "url": "https://apt-archive.postgresql.org/pub/repos/apt/pool/main/p/postgis/postgresql-17-postgis-3_3.6.4+dfsg-2.pgdg12+1_arm64.deb",
       "bytes": 3485304,
       "sha256": "28fd3b07e96cb71722347bc867739b00c70c0fc99c771758981a8590c2323783",
       "source": "postgis"
@@ -1471,7 +1471,7 @@
       "version": "3.6.4+dfsg-2.pgdg12+1",
       "architecture": "all",
       "repository": "pgdg",
-      "url": "https://apt.postgresql.org/pub/repos/apt/pool/main/p/postgis/postgresql-17-postgis-3-scripts_3.6.4+dfsg-2.pgdg12+1_all.deb",
+      "url": "https://apt-archive.postgresql.org/pub/repos/apt/pool/main/p/postgis/postgresql-17-postgis-3-scripts_3.6.4+dfsg-2.pgdg12+1_all.deb",
       "bytes": 1298656,
       "sha256": "d27bf6e5c7f7af77023291bb9d4e5dfe07016a44c28462bcd72dbc51e50d5b29",
       "source": "postgis"

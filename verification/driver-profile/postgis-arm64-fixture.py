@@ -50,7 +50,7 @@ def validate_lock(lock):
         name = item['name']
         parsed = urllib.parse.urlsplit(item['url'])
         if (name in seen or parsed.scheme != 'https' or parsed.username or parsed.password
-                or parsed.hostname not in ['deb.debian.org', 'apt.postgresql.org']
+                or parsed.hostname not in ['deb.debian.org', 'apt.postgresql.org', 'apt-archive.postgresql.org']
                 or not parsed.path.endswith('.deb') or parsed.query or parsed.fragment
                 or not re.fullmatch(r'[0-9a-f]{64}', item['sha256'])
                 or type(item['bytes']) is not int or item['bytes'] <= 0):

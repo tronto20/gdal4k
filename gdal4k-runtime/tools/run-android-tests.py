@@ -9,6 +9,8 @@ import zipfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT/'verification'))
+from driver_checks import write_report
 p=argparse.ArgumentParser(description=__doc__)
 p.add_argument('--sdk',type=Path,required=True);p.add_argument('--ndk',type=Path,required=True)
 p.add_argument('--serial',required=True);p.add_argument('--abi',choices=['arm64-v8a'],default='arm64-v8a')
@@ -38,6 +40,7 @@ if not payloads:raise SystemExit('No ARM64 GDAL payload found in the test APKs')
 # Both the test APK and independent consumer use only the supported ARM64 payload.
 env['ORG_GRADLE_PROJECT_gdal4kAndroidAbis']=a.abi
 run(sys.executable,'verification/consumer.py','--target','android')
+write_report('android')
 reports=list((ROOT/'gdal4k-runtime/build/outputs/androidTest-results').rglob('TEST-*.xml'))
 if not reports:raise SystemExit('Missing device JUnit reports')
 count=0

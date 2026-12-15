@@ -9,6 +9,9 @@ hashed in RAM. Ordered tar entries, including whiteouts, yielded the actual base
 
 The lock adds 83 exact packages (43,467,628 compressed bytes): 81 Debian Bookworm
 packages and the official PGDG PostGIS 3.6.4 extension/scripts for PostgreSQL 17.
+The two PGDG packages use the [official archive](https://apt-archive.postgresql.org/)
+because the live repository rotates old versions out. The lock retains the original
+package sizes and SHA-256 hashes from the signed index.
 The [PGDG repository](https://wiki.postgresql.org/wiki/Apt) InRelease signature was
 verified with official key fingerprint `B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8`;
 Debian InRelease signatures were verified using the archive keyring read from the

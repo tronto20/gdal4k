@@ -202,7 +202,10 @@ tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
  fixture_module = importlib.util.module_from_spec(fixture_spec);fixture_spec.loader.exec_module(fixture_module)
  if not a.expect_missing_jvm_binary:
   # Exercise the expanded API from published coordinates, not producer project dependencies.
-  for test_name in ['DatasetApiTest', 'AdvancedDatasetApiTest', 'MDArrayMetadataApiTest', 'MDArrayTransposeApiTest', 'MDArrayUnscaledTest', 'MDArrayViewApiTest', 'MDArrayMaskApiTest', 'MDArrayCoordinateVariablesApiTest', 'MDArrayStatisticsApiTest', 'MDArrayResampledApiTest', 'MDArrayPlanningApiTest', 'MDArraySettersApiTest', 'BandApiTest', 'BandStructuresTest', 'MosaicApiTest', 'RasterizeApiTest', 'DemProcessingApiTest', 'PolygonizeApiTest', 'FootprintApiTest', 'TileIndexApiTest', 'MultiDimTranslateApiTest', 'OgrVectorApiTest', 'OgrSchemaApiTest', 'RasterAnalysisApiTest', 'GridViewshedApiTest', 'RasterMathApiTest', 'OgrLayerApiTest', 'GdalProgressApiTest', 'HttpInputPolicyTest', 'BinaryRasterApiTest', 'RasterWindowsApiTest', 'CoordinateArraysApiTest', 'VectorColumnsApiTest', 'FileTransferApiTest', 'MDTransferApiTest']:
+  for test_name in ['DatasetApiTest', 'AdvancedDatasetApiTest', 'MDArrayMetadataApiTest', 'MDArrayTransposeApiTest', 'MDArrayUnscaledTest', 'MDArrayViewApiTest', 'MDArrayMaskApiTest', 'MDArrayCoordinateVariablesApiTest', 'MDArrayStatisticsApiTest', 'MDArrayResampledApiTest', 'MDArrayPlanningApiTest', 'MDArraySettersApiTest', 'BandApiTest', 'BandStructuresTest', 'MosaicApiTest', 'RasterizeApiTest', 'DemProcessingApiTest', 'PolygonizeApiTest', 'FootprintApiTest', 'TileIndexApiTest', 'MultiDimTranslateApiTest', 'OgrVectorApiTest', 'OgrSchemaApiTest', 'RasterAnalysisApiTest', 'GridViewshedApiTest', 'RasterMathApiTest', 'OgrLayerApiTest', 'GdalProgressApiTest', 'HttpInputPolicyTest', 'BinaryRasterApiTest', 'RasterWindowsApiTest', 'CoordinateArraysApiTest', 'VectorColumnsApiTest', 'FileTransferApiTest', 'MDTransferApiTest', 'PortableRasterDriverTest', 'PortableVectorDriverTest', 'PortableArrayDriverTest',
+                    'PortableRasterFilesTest', 'PortableRasterSourcesTest', 'PortableRasterScienceTest',
+                    'PortableRasterGridsTest', 'PortableRasterTilesTest', 'PortableVectorFormatsTest',
+                    'PortableVectorExchangeTest']:
    expanded = (ROOT/f'gdal4k-runtime/src/commonTest/kotlin/dev/gdal4k/{test_name}.kt').read_text(encoding="utf-8")
    expanded = expanded.replace('package dev.gdal4k\n','package consumer\nimport dev.gdal4k.Gdal4k\n')
    expanded_path = consumer/f'src/commonTest/kotlin/consumer/{test_name}.kt'
@@ -270,6 +273,14 @@ tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
   finally:
    preservation=preserve_consumer_evidence(consumer,destination,sys.exc_info()[1],
                                         deadline=a.completion_deadline_monotonic,phase_recorder=phases)
+  # Retention merges directories across runs. Bind only reports produced by
+  # this fresh Gradle project, even when a whole test class disappeared.
+  if target == 'android':
+   from driver_checks import ANDROID_REPORTS
+   reports = consumer/'build/outputs'/ANDROID_REPORTS
+  else:
+   reports = consumer/'build/test-results'/task
+  junit_xml = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in reports.glob('TEST-*.xml')}
   runtime_files = []
   runtime_coordinates = []
   if target=='jvm':
@@ -281,6 +292,7 @@ tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
    if actual_payloads != set(binaries) or len(engine_files) != len(binaries):
     raise RuntimeError(f'Unexpected JVM classifier files: {engine_files}; expected {binaries}')
   consumer_result={'target':target,'version':VERSION,'browser':a.browser,'compiled_only':a.compile_only,'producer_paths_hidden':bool(hidden),'producer_paths_hidden_count':len(hidden),'producer_paths_hidden_names':[str(original.relative_to(ROOT)) for original,_ in hidden],'artifact_preservation':preservation,'profile_runtime_fixture_sources':profile_fixture_sources,'jvm_binaries':binaries,'runtime_files':runtime_files,'runtime_coordinates':runtime_coordinates,'expected_missing_binary':a.expect_missing_jvm_binary,'result':'passed', **({'jvm_hang_diagnostics': {'interval_millis':hang_diagnostics['interval_millis'], 'retained_directory':'test-results/jvm-hang-diagnostics'}} if target=='jvm' else {})}
+  consumer_result['junit_xml_sha256'] = junit_xml
  finally:
   restore_hidden_paths(hidden,phase_recorder=phases,failure=sys.exc_info()[1])
 with consumer_failure_guard(destination,phase_recorder=phases):

@@ -3,7 +3,7 @@
 GDAL 3.12.4를 내장한 Kotlin Multiplatform 라이브러리입니다. JVM, Android, Kotlin/Native, JS, wasmJs에서 같은 `suspend` API를 사용합니다. GDAL 설치, 데이터 디렉터리 지정, 웹 엔진 CDN 설정은 필요하지 않습니다. WASI는 제외합니다.
 
 목표는 현재 지원하는 모든 플랫폼에서 고정 GDAL의 전체 기능을 사용할 수 있게 하는 것입니다.
-첫 번째 지원·검증 우선순위는 JVM의 네 OS/ABI입니다. 현재 API나 아래 개선 작업의 완료가
+기본 드라이버는 JVM, Kotlin/Native, JS와 wasmJs에서 같은 데이터로 검증합니다. 현재 API나 아래 개선 작업의 완료가
 전체 GDAL 지원 완료를 뜻하지는 않습니다. 지원 범위와 실제 실행 증거의 기준은
 [GDAL 지원 목표](GDAL_SUPPORT.md)에 정리합니다.
 
@@ -96,6 +96,39 @@ suspend fun describe(bytes: ByteArray): String {
 바이트 입력도 `runtime.openDataset("input.tif", bytes)`로 열고 기존 `Dataset`을 사용합니다. `translate`·`warp`·`translateVector`는 이 데이터셋의 메서드입니다.
 
 [API·비동기 실행·지원 범위](gdal4k-runtime/README.md), [빌드·게시 산출물](gdal4k-engine/README.md), [별도 JVM 소비 앱](sample-cli/README.md)을 참고하세요. `verification`의 초기 접속성 probe는 과거 진단용이며, 제품 검증은 실제 라이브러리의 `commonTest`와 `verification/consumer.py`를 사용합니다.
+
+### 공통 코드에서 드라이버 사용하기
+
+JVM, Kotlin/Native, JS, wasmJs에서 같은 코드로 GeoJSON 바이트를 CSV로 변환하고 다시 열 수 있습니다.
+좌표는 WKT 열로 기록합니다. 숫자 필드 타입을 유지하려면 `.csvt` 파일을 포함한 `GdalFiles` 전체를 전달하세요.
+
+```kotlin
+import dev.gdal4k.Gdal4k
+import dev.gdal4k.GdalFiles
+import dev.gdal4k.runtime.*
+
+suspend fun exportPoints(geoJson: ByteArray): GdalFiles {
+    val runtime = Gdal4k.runtime()
+    return runtime.openDataset("points.geojson", geoJson).use { source ->
+        source.translateVector("CSV", "points.csv",
+            listOf("-lco", "GEOMETRY=AS_WKT", "-lco", "CREATE_CSVT=YES"))
+    }
+}
+
+suspend fun countPoints(files: GdalFiles): Long =
+    Gdal4k.runtime().openDataset(files).use { dataset ->
+        requireNotNull(dataset.getLayer(0)).use { it.getFeatureCount(force = true) }
+    }
+```
+
+`runtime.drivers()`로 현재 엔진에 등록된 드라이버를 조회할 수 있습니다.
+기본 드라이버 166종 가운데 163종에는 실제 데이터나 출력 결과를 확인하는 테스트가 있습니다.
+GPSBabel, GNMDatabase, ADBC는 외부 프로그램이나 DB가 필요해 요청을 거부하는 동작만 확인합니다.
+[드라이버별 공통 검증 항목](verification/platform-functional-verification.md#portable-driver-tests)에서 각 테스트의 범위를 확인할 수 있습니다.
+
+GDAL 3.12.4에서 `GNMFile`의 메모리 네트워크를 삭제하면 프로세스가 종료될 수 있어
+`Driver.delete`는 해당 `/vsimem/` 경로에 대해 `GdalException`을 던집니다.
+핸들을 모두 닫은 뒤 직접 만든 임시 디렉터리만 `runtime.deleteMemoryFile(path)`로 정리하세요.
 
 ### 여러 입력의 VRT·Warp
 
