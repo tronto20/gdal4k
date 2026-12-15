@@ -26,9 +26,9 @@ these are not missing APIs to reimplement.
 | 13 | Multidimensional unscaled views | Merged in PR48: captured scale/offset views, exact integer NoData classification and inverse-write corrections |
 | 14 | Multidimensional string views and masks | Source implementation: parent-scoped slices/fields and read-only Byte masks, parser/CRS/exact64 corrections and fixtures; fresh engine and platform verification pending |
 
-These workstreams are milestones toward the broader [full GDAL support goal](GDAL_SUPPORT.md),
-not its completion definition. JVM on its four current OS/ABIs is the first support priority;
-coverage on the other existing targets follows with actual platform execution evidence.
+These workstreams are milestones toward the broader [full GDAL support goal](GDAL_SUPPORT.md).
+The [default driver checks](verification/platform-functional-verification.md#portable-driver-tests)
+run across JVM, Kotlin/Native, JS and wasmJs. Each host and execution environment needs its own results.
 Isolated optional driver profiles do not establish a combined JVM distribution or complete
 GDAL API/driver support.
 

@@ -47,6 +47,7 @@ jobs:
           python -m unittest discover -s verification -p test_arrow_ipc_staged.py
           python -m unittest discover -s verification -p test_staged_engine.py
           python -m unittest discover -s verification -p test_driver_profile_runtime_fixture.py
+          python -m unittest discover -s verification -p test_driver_checks.py
           python -m unittest discover -s verification -p test_arm64_memory_host.py
           python -m unittest discover -s verification -p test_arm64_profile.py
           python -m unittest discover -s verification -p test_arm64_profile_report.py
