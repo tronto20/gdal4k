@@ -275,8 +275,12 @@ tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
                                         deadline=a.completion_deadline_monotonic,phase_recorder=phases)
   # Retention merges directories across runs. Bind only reports produced by
   # this fresh Gradle project, even when a whole test class disappeared.
-  junit_xml = {p.name: hashlib.sha256(p.read_bytes()).hexdigest()
-               for p in (consumer/'build/test-results'/task).glob('TEST-*.xml')}
+  if target == 'android':
+   from driver_checks import ANDROID_REPORTS
+   reports = consumer/'build/outputs'/ANDROID_REPORTS
+  else:
+   reports = consumer/'build/test-results'/task
+  junit_xml = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in reports.glob('TEST-*.xml')}
   runtime_files = []
   runtime_coordinates = []
   if target=='jvm':

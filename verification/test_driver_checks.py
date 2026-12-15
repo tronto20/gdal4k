@@ -118,6 +118,29 @@ class DriverChecksTest(unittest.TestCase):
         self.source.unlink()
         self.assertTrue(all(row['source'] == 'missing' for row in self.run_check(False)))
 
+    def test_android_requires_instrumentation_results_and_current_consumer_hashes(self):
+        consumer = self.root / 'verification/results/published-consumer-android'
+        source_dir = self.root / 'gdal4k-runtime/build/outputs' / driver_checks.ANDROID_REPORTS
+        device_dir = consumer / driver_checks.ANDROID_REPORTS
+        for original, directory in [(self.source, source_dir), (self.published, device_dir)]:
+            directory.mkdir(parents=True)
+            suite = ET.parse(original)
+            for test in suite.iter('testcase'):
+                test.set('name', test.get('name').split('[')[0])
+            suite.write(directory / 'TEST-device.xml')
+        published = device_dir / 'TEST-device.xml'
+        receipt = json.loads(self.receipt.read_text())
+        receipt.update(target='android', browser=False,
+                       junit_xml_sha256={published.name: hashlib.sha256(published.read_bytes()).hexdigest()})
+        (consumer / 'result.json').write_text(json.dumps(receipt))
+        (device_dir / 'TEST-old.xml').write_bytes(published.read_bytes())
+        self.assertTrue(driver_checks.check(['android'], io.StringIO(), self.root))
+        (source_dir / 'TEST-device.xml').write_bytes(self.source.read_bytes())
+        self.assertFalse(driver_checks.check(['android'], io.StringIO(), self.root))
+        published.write_text('<testsuite/>')
+        with self.assertRaisesRegex(ValueError, 'XML changed'):
+            driver_checks.check(['android'], io.StringIO(), self.root)
+
     def test_old_reports_do_not_supply_missing_tests_and_modified_reports_fail(self):
         self.published.with_name('TEST-old.xml').write_bytes(self.published.read_bytes())
         self.published.write_text('<testsuite/>')

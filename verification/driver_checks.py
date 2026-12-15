@@ -11,7 +11,8 @@ from pathlib import Path
 from typing import NamedTuple
 
 ROOT = Path(__file__).resolve().parents[1]
-TARGETS = ('jvm', 'linuxX64', 'macosArm64', 'mingwX64', 'iosSimulatorArm64',
+ANDROID_REPORTS = Path('androidTest-results/connected/androidMain')
+TARGETS = ('jvm', 'linuxX64', 'macosArm64', 'mingwX64', 'iosSimulatorArm64', 'android',
            'js', 'js-browser', 'wasmJs', 'wasmJs-browser')
 # GDAL 3.12.4 default registry shared by the Linux and web engines. Keep these
 # names independent of the tests so a missing fixture cannot shrink the audit.
@@ -152,9 +153,12 @@ def results(directory, package, platform, hashes=None):
         if hashes is not None and hashlib.sha256(data).hexdigest() != hashes[path.name]:
             raise ValueError(f'Consumer XML changed after the run: {path}')
         for test in ET.fromstring(data).iter('testcase'):
-            name, _, suffix = test.get('name', '').partition('[')
-            labels = suffix[:-1].split(', ')
-            if not suffix.endswith(']') or labels[:len(platform)] != platform:
+            name, bracket, suffix = test.get('name', '').partition('[')
+            if platform == ['android']:
+                # Instrumentation records the device in suite properties, with bare method names.
+                if bracket:
+                    continue
+            elif not suffix.endswith(']') or suffix[:-1].split(', ')[:len(platform)] != platform:
                 continue
             key = test.get('classname', '') + '.' + name
             if key.startswith(package + '.'):
@@ -176,8 +180,18 @@ def report(target, root=ROOT):
             or receipt.get('expected_missing_binary') is not False
             or not isinstance(receipt.get('junit_xml_sha256'), dict)):
         raise ValueError(f'No successful consumer execution for {target}')
-    source = results(root / 'gdal4k-runtime/build/test-results' / task, 'dev.gdal4k', platform)
-    published = results(consumer / 'test-results' / task, 'consumer', platform, receipt['junit_xml_sha256'])
+    if target == 'android':
+        source_dir = root / 'gdal4k-runtime/build/outputs' / ANDROID_REPORTS
+        consumer_dir = consumer / ANDROID_REPORTS
+    else:
+        source_dir = root / 'gdal4k-runtime/build/test-results' / task
+        consumer_dir = consumer / 'test-results' / task
+    source = results(source_dir, 'dev.gdal4k', platform)
+    published = results(consumer_dir, 'consumer', platform, receipt['junit_xml_sha256'])
+    return paired_rows(target, source, published)
+
+
+def paired_rows(target, source, published):
     rows = []
     for (driver, kind), case in CATALOG.items():
         rows.append((target, driver, kind, *case, source.get(case.source_test, 'missing'),
@@ -194,6 +208,15 @@ def check(targets, output, root=ROOT):
         writer.writerows(rows)
         passed &= all(row[-2:] == ('passed', 'passed') for row in rows)
     return passed
+
+
+def write_report(target, root=ROOT):
+    path = root / 'verification/results' / ('published-consumer-' + target) / 'driver-checks.csv'
+    with path.open('w', encoding='utf-8', newline='') as output:
+        passed = check([target], output, root)
+    if not passed:
+        raise RuntimeError(f'Driver checks did not pass for {target}\n{path.read_text(encoding="utf-8")}')
+    print(f'Paired driver checks passed for {target} ({len(CASES)} cases)')
 
 
 def main(argv, output):

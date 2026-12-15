@@ -133,10 +133,16 @@ when either copy is missing, skipped, duplicated or failed. A target such as
 `wasmJs-browser` requires its browser cases even when all Node cases passed.
 Only request targets run in this workspace with the same sources and engine.
 
-When both suites emit JUnit XML in one CI job, `verification/ci.py` writes
-`verification/results/published-consumer-<target>/driver-checks.csv`.
-This covers web, the JVM aggregate and Linux ARM64 JVM runs, and locally executable
-Native Gradle test tasks. Separate-host JVM jobs, cross-linked Native executables,
-Android instrumentation and device-only builds still require their respective
-evidence from the platform table. The CSV summarizes case execution and does
-not certify the host, build identity or optional profiles.
+CI writes `verification/results/published-consumer-<target>/driver-checks.csv`
+for JVM, web, Android instrumentation and locally executable Native Gradle test
+tasks. The Windows and macOS JVM consumers compare against the matching host's
+source XML from the same workflow. Android uses the device reports under
+`androidTest-results/connected/androidMain`. Use `python3 verification/driver_checks.py android`
+after running the Android test script on one device.
+
+On Linux ARM64 the cross-linked Native test executables run directly on the
+ARM64 host. CI checks the individual Kotlin/Native test results and retains the
+logs, CSV and hashes under `verification/results/native-drivers-linuxArm64/`.
+The iOS device build only checks compilation and linking. The simulator provides
+the iOS runtime results. See the platform table for host, build identity and
+optional profile requirements.

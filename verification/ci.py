@@ -14,7 +14,7 @@ from jvm_binaries import JVM_BINARIES, host_binary
 from publication_versions import ANDROID_ENGINE, ENGINE_COORDINATES, ENGINE_TARGETS
 from command_evidence import run_with_evidence
 from archive_transport import write_archive
-import driver_checks
+from driver_checks import write_report as check_drivers
 
 ROOT = Path(__file__).resolve().parent.parent
 BUILD = ROOT/'gdal4k-engine/build'
@@ -67,14 +67,6 @@ def consumer(target, *options):
     if WINDOWS_NATIVE_DIAGNOSTICS and target == 'mingwX64':
         diagnostic_options += ['--windows-native-consumer-diagnostics', '--native-diagnostic-budget-bytes', NATIVE_DIAGNOSTIC_BUDGET]
     run(sys.executable, ROOT/'verification/consumer.py', '--target', target, '--no-publish', '--repo', REPO, *diagnostic_options, *options)
-
-def check_drivers(target):
-    path = ROOT / 'verification/results' / ('published-consumer-' + target) / 'driver-checks.csv'
-    with path.open('w', encoding='utf-8', newline='') as output:
-        passed = driver_checks.check([target], output, ROOT)
-    if not passed:
-        raise RuntimeError(f'Driver checks did not pass for {target}\n{path.read_text(encoding="utf-8")}')
-    print(f'Paired driver checks passed for {target} ({len(driver_checks.CASES)} cases)')
 
 def stage(name, platforms=(), targets=(), include_root=False, include_tests=False, archive_format='gzip'):
     """Only portable outputs; no producer installations, SDKs or build caches."""
@@ -253,10 +245,9 @@ def main():
         gradle(':gdal4k:jvmTest', ':gdal4k-runtime:jvmTest',
                options=['-Pgdal4kVerifiedStagedEngine=linux-arm64'])
         native=ROOT/'gdal4k-runtime/build/bin/linuxArm64/debugTest/test.kexe'
-        run(native)
         binaries=list((ROOT/'verification/results/published-consumer-linuxArm64/bin').glob('**/test.kexe'))
         if len(binaries)!=1:raise RuntimeError('Missing independent consumer executable')
-        run(binaries[0])
+        run(sys.executable, ROOT/'verification/native_driver_checks.py', native, binaries[0])
         consumer('jvm')
         check_drivers('jvm')
 

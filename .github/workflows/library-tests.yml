@@ -48,6 +48,7 @@ jobs:
           python -m unittest discover -s verification -p test_staged_engine.py
           python -m unittest discover -s verification -p test_driver_profile_runtime_fixture.py
           python -m unittest discover -s verification -p test_driver_checks.py
+          python -m unittest discover -s verification -p test_native_driver_checks.py
           python -m unittest discover -s verification -p test_arm64_memory_host.py
           python -m unittest discover -s verification -p test_arm64_profile.py
           python -m unittest discover -s verification -p test_arm64_profile_report.py
@@ -144,6 +145,13 @@ jobs:
           else
             python verification/ci.py '${{ matrix.target }}' --archive-format xz ${IOS_DEVICE:+--ios-device "$IOS_DEVICE"}
           fi
+      - name: Retain JVM source cases for the matching published consumer
+        if: matrix.target == 'macosArm64' || matrix.target == 'mingwX64'
+        uses: actions/upload-artifact@v4
+        with:
+          name: jvm-source-${{ matrix.target }}
+          path: gdal4k-runtime/build/test-results/jvmTest/TEST-*.xml
+          if-no-files-found: error
       - uses: actions/cache/save@v6
         if: always()
         with:
@@ -381,6 +389,7 @@ jobs:
         with:
           name: evidence-jvm-payload-selection
           path: |
+            gdal4k-runtime/build/test-results/jvmTest/
             verification/results/published-consumer-jvm*/
             verification/results/common-engine-selection/
           if-no-files-found: warn
@@ -392,8 +401,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: windows-2025, binary: windows-x64 }
-          - { os: macos-15, binary: macos-arm64 }
+          - { os: windows-2025, binary: windows-x64, source: mingwX64 }
+          - { os: macos-15, binary: macos-arm64, source: macosArm64 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -406,10 +415,15 @@ jobs:
         run: python verification/archive_transport.py check
       - uses: actions/download-artifact@v4
         with: { name: gdal4k-jvm-maven, path: verification/build/downloads }
+      - uses: actions/download-artifact@v4
+        with:
+          name: jvm-source-${{ matrix.source }}
+          path: gdal4k-runtime/build/test-results/jvmTest
       - name: Consume an explicitly selected JVM payload without producer files
         run: |
           python verification/archive_transport.py restore --directory verification/build/downloads --destination . --expected jvm-maven
           python verification/consumer.py --target jvm --no-publish --jvm-binary ${{ matrix.binary }}
+          python verification/driver_checks.py jvm > verification/results/published-consumer-jvm/driver-checks.csv
           python verification/consumer.py --target jvm --no-publish --expect-missing-jvm-binary
       - uses: ./.github/actions/upload-audit-artifact
         if: always()
@@ -441,6 +455,7 @@ jobs:
         with:
           name: evidence-linux-arm64-runtime
           path: |
+            verification/results/native-drivers-linuxArm64/
             verification/results/published-consumer-jvm*/
             gdal4k/build/test-results/jvmTest/
             gdal4k-runtime/build/test-results/jvmTest/
