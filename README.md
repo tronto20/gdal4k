@@ -122,7 +122,13 @@ suspend fun countPoints(files: GdalFiles): Long =
 ```
 
 `runtime.drivers()`로 현재 엔진에 등록된 드라이버를 조회할 수 있습니다.
-읽기·생성·수정 가능 여부는 형식과 옵션에 따라 다릅니다. [드라이버별 공통 검증 항목](verification/platform-functional-verification.md#portable-driver-tests)을 참고하세요.
+기본 드라이버 166종 가운데 163종에는 실제 데이터나 출력 결과를 확인하는 테스트가 있습니다.
+GPSBabel, GNMDatabase, ADBC는 외부 프로그램이나 DB가 필요해 요청을 거부하는 동작만 확인합니다.
+[드라이버별 공통 검증 항목](verification/platform-functional-verification.md#portable-driver-tests)에서 각 테스트의 범위를 확인할 수 있습니다.
+
+GDAL 3.12.4에서 `GNMFile`의 메모리 네트워크를 삭제하면 프로세스가 종료될 수 있어
+`Driver.delete`는 해당 `/vsimem/` 경로에 대해 `GdalException`을 던집니다.
+핸들을 모두 닫은 뒤 직접 만든 임시 디렉터리만 `runtime.deleteMemoryFile(path)`로 정리하세요.
 
 ### 여러 입력의 VRT·Warp
 

@@ -218,6 +218,14 @@ internal open class RuntimeHandle(val engine: RuntimeEngine, private val id: Str
     fun checkOpen() { check(!closed) { "GDAL handle is closed" }; parent?.checkOpen() }
     suspend fun invoke(type: String, method: String, parameters: Map<String, JsonElement>): JsonElement {
         checkOpen()
+        // GDAL 3.12.4 GNMFileNetwork::Delete dereferences a null VSIReadDir
+        // result after removing the last file from an in-memory network.
+        if (method == "delete_String" && this is Driver &&
+            parameters.getValue("name").jsonPrimitive.content.startsWith("/vsimem/") &&
+            getShortName() == "GNMFile"
+        ) {
+            throw GdalException("GNMFile cannot safely delete a /vsimem/ network. Use deleteMemoryFile on the owned directory.")
+        }
         return engine.invoke(type, id, method, parameters)
     }
     suspend fun closeHandle() = withContext(NonCancellable) {
