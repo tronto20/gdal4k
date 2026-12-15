@@ -377,39 +377,45 @@ class PortableRasterTilesTest {
     @Test fun ntv2ShiftNodes() = runTest(timeout = 120.seconds) {
         val grid = ByteArray(35 * 16)
         var pos = 0
-        fun record(label: String, value: Any) {
+        // JS represents Int and Double with the same Number type. The field
+        // definition determines whether the eight bytes contain a double or a count.
+        fun record(label: String): Int {
             label.padEnd(8).encodeToByteArray().copyInto(grid, pos)
-            when (value) {
-                is String -> value.padEnd(8).encodeToByteArray().copyInto(grid, pos + 8)
-                is Int -> grid.intLE(pos + 8, value)
-                is Double -> repeat(8) { grid[pos + 8 + it] = (value.toBits() ushr (it * 8)).toByte() }
-            }
             pos += 16
+            return pos - 8
         }
-        record("NUM_OREC", 11)
-        record("NUM_SREC", 11)
-        record("NUM_FILE", 1)
-        record("GS_TYPE", "SECONDS")
-        for (key in listOf("VERSION", "SYSTEM_F", "SYSTEM_T")) record(key, "")
-        for (key in listOf("MAJOR_F", "MINOR_F", "MAJOR_T", "MINOR_T")) record(key, 0.0)
-        record("SUB_NAME", "demo")
-        record("PARENT", "NONE")
-        record("CREATED", "")
-        record("UPDATED", "")
-        record("S_LAT", 0.0)
-        record("N_LAT", 2.0)
-        record("E_LONG", -3.0)
-        record("W_LONG", 0.0)
-        record("LAT_INC", 1.0)
-        record("LONG_INC", 1.0)
-        record("GS_COUNT", 12)
+        fun count(label: String, value: Int) = grid.intLE(record(label), value)
+        fun text(label: String, value: String) {
+            value.padEnd(8).encodeToByteArray().copyInto(grid, record(label))
+        }
+        fun number(label: String, value: Double) {
+            val offset = record(label)
+            repeat(8) { grid[offset + it] = (value.toBits() ushr (it * 8)).toByte() }
+        }
+        count("NUM_OREC", 11)
+        count("NUM_SREC", 11)
+        count("NUM_FILE", 1)
+        text("GS_TYPE", "SECONDS")
+        for (key in listOf("VERSION", "SYSTEM_F", "SYSTEM_T")) text(key, "")
+        for (key in listOf("MAJOR_F", "MINOR_F", "MAJOR_T", "MINOR_T")) number(key, 0.0)
+        text("SUB_NAME", "demo")
+        text("PARENT", "NONE")
+        text("CREATED", "")
+        text("UPDATED", "")
+        number("S_LAT", 0.0)
+        number("N_LAT", 2.0)
+        number("E_LONG", -3.0)
+        number("W_LONG", 0.0)
+        number("LAT_INC", 1.0)
+        number("LONG_INC", 1.0)
+        count("GS_COUNT", 12)
         repeat(12) {
             grid.floatLE(pos, 12f - it)
             grid.floatLE(pos + 8, -1f)
             grid.floatLE(pos + 12, -1f)
             pos += 16
         }
-        record("END", 0)
+        count("END", 0)
         pixels("NTv2", GdalFiles(GdalFile("shift.gsb", grid)), bands = 4)
     }
 
