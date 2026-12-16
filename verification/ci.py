@@ -11,7 +11,8 @@ import sys
 import time
 from pathlib import Path
 from jvm_binaries import JVM_BINARIES, host_binary
-from publication_versions import ANDROID_ENGINE, ENGINE_COORDINATES, ENGINE_TARGETS, library_publication_tasks, library_target_coordinates
+from publication_versions import (ANDROID_ENGINE, ENGINE_COORDINATES, ENGINE_TARGETS,
+                                  library_publication_tasks, library_target_coordinates, native_archive_sha256)
 from command_evidence import run_with_evidence
 from archive_transport import write_archive
 from driver_checks import write_report as check_drivers
@@ -57,6 +58,15 @@ def publish(target):
     if target.lower().replace('wasmjs','wasm-js') in ENGINE_TARGETS:
         tasks += [f':gdal4k-engine:publish{p}PublicationToMavenLocal' for p in ['KotlinMultiplatform', title]]
     gradle(*tasks)
+
+def verify_native_publication(target):
+    platform = PLATFORMS[target]
+    module = ENGINE_COORDINATES[target.lower()]
+    klibs = list((REPO/'dev/tronto/gdal4k'/module).glob('*/*-cinterop-engine.klib'))
+    manifest = json.loads((BUILD/f'engine/{platform}/manifest.json').read_text())
+    expected = manifest['artifacts'][f'engine/{platform}/libgdal4k.a']
+    if len(klibs) != 1 or native_archive_sha256(klibs[0]) != expected:
+        raise RuntimeError(f'Published {module} does not contain the verified libgdal4k.a')
 
 def consumer(target, *options):
     # Let the consumer's finally blocks retain XML and restore hidden producer
@@ -176,6 +186,7 @@ def main():
                 '--label', 'ci-current')
         run(sys.executable, ROOT/'verification/audit-engine.py', PLATFORMS[target])
         publish(target)
+        verify_native_publication(target)
         consumer(target,*(['--compile-only'] if cross else []),*(['--ios-device',a.ios_device] if a.ios_device else []))
         if not cross:
             check_drivers(target)

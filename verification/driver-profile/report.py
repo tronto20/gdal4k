@@ -87,12 +87,7 @@ def publication_bindings(snapshot, repo, version, target, artifacts):
     assert jni_hash == artifacts['jvm-resources/' + resource]
     module = engine
     klib = base / module / version / f'{module}-{version}-cinterop-engine.klib'
-    with zipfile.ZipFile(klib) as archive:
-        members = [n for n in archive.namelist() if n.endswith('/included/libgdal4k.a')]
-        assert len(members) == 1
-        with archive.open(members[0]) as file:
-            native_hash = hashlib.file_digest(file, 'sha256').hexdigest()
-        assert 'libraryPaths=' not in archive.read('default/manifest').decode()
+    native_hash = publication_policy.native_archive_sha256(klib)
     assert native_hash == artifacts[f'engine/{target}/libgdal4k.a']
     return dict(coordinates=sorted(coordinates), artifactSha256=files, apiKarSha256=kar_hash,
                 compiledProductionSha256=production, jniSha256=jni_hash, nativeSha256=native_hash)

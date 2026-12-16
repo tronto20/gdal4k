@@ -10,11 +10,32 @@ import tarfile
 import tempfile
 import unittest
 from unittest.mock import patch
+import zipfile
 
 import ci
 
 
 class CiStageTest(unittest.TestCase):
+    def test_native_klib_must_embed_current_static_library(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            engine = root / 'engine/linux-amd64'
+            engine.mkdir(parents=True)
+            manifest = {'artifacts': {'engine/linux-amd64/libgdal4k.a': hashlib.sha256(b'current').hexdigest()}}
+            (engine / 'manifest.json').write_text(json.dumps(manifest))
+            klib = root / 'dev/tronto/gdal4k/gdal4k-engine-native-linux-x64-gnu/1/unit-cinterop-engine.klib'
+            klib.parent.mkdir(parents=True)
+            with patch.object(ci, 'BUILD', root), patch.object(ci, 'REPO', root):
+                for payload in (b'current', b'stale'):
+                    with zipfile.ZipFile(klib, 'w') as archive:
+                        archive.writestr('default/manifest', 'unique_name=unit')
+                        archive.writestr('default/targets/linux_x64/included/libgdal4k.a', payload)
+                    if payload == b'current':
+                        ci.verify_native_publication('linuxX64')
+                    else:
+                        with self.assertRaisesRegex(RuntimeError, 'verified libgdal4k.a'):
+                            ci.verify_native_publication('linuxX64')
+
     def test_legacy_and_xz_preserve_full_tar_and_portable_selection(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

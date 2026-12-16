@@ -104,7 +104,11 @@ kotlin {
         compilations["main"].cinterops.create("engine") {
             definitionFile.set(layout.buildDirectory.file("cinterop/$targetName/engine.def"))
             includeDirs(rootProject.file("gdal4k/native"))
-            tasks.named(interopProcessingTaskName).configure { dependsOn(prepareDefinition) }
+            tasks.named(interopProcessingTaskName).configure {
+                dependsOn(prepareDefinition)
+                // The .def only contains a path. Repack when the library at that path changes.
+                inputs.file(engineBuild.file("engine/$platform/libgdal4k.a"))
+            }
         }
     }
 }

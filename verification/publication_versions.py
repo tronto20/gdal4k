@@ -1,7 +1,9 @@
-"""Coordinate policy for independently selected GDAL engine publications."""
+"""Coordinate and payload policy for independently selected GDAL engine publications."""
+import hashlib
 from pathlib import Path
 import tomllib
 import xml.etree.ElementTree as ET
+import zipfile
 
 LIBRARY_TARGETS = ['jvm','android','js','wasm-js','macosarm64','linuxx64','linuxarm64','mingwx64','iosarm64','iossimulatorarm64']
 ENGINE_COORDINATES = {
@@ -16,6 +18,16 @@ ENGINE_COORDINATES = {
 }
 ENGINE_TARGETS = list(ENGINE_COORDINATES)
 ANDROID_ENGINE = 'gdal4k-engine-android-arm64'
+
+
+def native_archive_sha256(klib):
+    """Hash the actual static library that a consumer will link."""
+    with zipfile.ZipFile(klib) as archive:
+        members = [n for n in archive.namelist() if n.endswith('/included/libgdal4k.a')]
+        if len(members) != 1 or b'libraryPaths=' in archive.read('default/manifest'):
+            raise ValueError(f'Expected one self-contained native archive in {klib}')
+        with archive.open(members[0]) as file:
+            return hashlib.file_digest(file, 'sha256').hexdigest()
 
 
 def is_binary_module(module):
