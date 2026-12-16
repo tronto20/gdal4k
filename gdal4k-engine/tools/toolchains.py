@@ -5,7 +5,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-KOTLIN_VERSION = '2.4.21'
+KOTLIN_VERSION = '2.5.0'
 
 def mingw_header_overlay(gcc, directory):
     """Keep the pinned GCC/MinGW headers usable with K/N's current Clang.

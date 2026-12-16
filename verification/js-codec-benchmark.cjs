@@ -10,14 +10,16 @@ require('node:module').Module._initPaths();
 const directory=path.join(root,'gdal4k-runtime/build/compileSync/js/test/testDevelopmentExecutable/kotlin');
 const runtimePath=path.join(directory,'gdal4k-gdal4k-runtime.js');
 const stdlibPath=path.join(directory,'kotlin-kotlin-stdlib.js');
-function linkedExport(file,name) {
+function linkedExport(file,...names) {
     const source=fs.readFileSync(file,'utf8');
-    const match=source.match(new RegExp(String.raw`_\.\$_\$\.([\w$]+) = `+name+';'));
-    if(!match)throw new Error('Pinned Kotlin friend export missing: '+name);
-    return require(file).$_$[match[1]];
+    // Match literal compiler identifiers, including the $ in 2.5 singleton getters.
+    for(const [,key,name] of source.matchAll(/_\.\$_\$\.([\w$]+) = ([\w$]+);/g)) {
+        if(names.includes(name))return require(file).$_$[key];
+    }
+    throw new Error('Pinned Kotlin friend export missing: '+names.join(' or '));
 }
 const pack=linkedExport(runtimePath,'packRaster'),unpack=linkedExport(runtimePath,'unpackRaster');
-const empty=linkedExport(stdlibPath,'EmptyCoroutineContext_getInstance');
+const empty=linkedExport(stdlibPath,'EmptyCoroutineContext$getInstance','EmptyCoroutineContext_getInstance');
 const suspended=linkedExport(stdlibPath,'get_COROUTINE_SUSPENDED');
 const Long=linkedExport(stdlibPath,'Long');
 const low=Object.getOwnPropertyNames(Long.prototype).find(name=>name.startsWith('get_low_'));

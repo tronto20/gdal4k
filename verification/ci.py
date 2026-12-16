@@ -11,7 +11,8 @@ import sys
 import time
 from pathlib import Path
 from jvm_binaries import JVM_BINARIES, host_binary
-from publication_versions import ANDROID_ENGINE, ENGINE_COORDINATES, ENGINE_TARGETS
+from publication_versions import (ANDROID_ENGINE, ENGINE_COORDINATES, ENGINE_TARGETS,
+                                  library_publication_tasks, library_target_coordinates, native_archive_sha256)
 from command_evidence import run_with_evidence
 from archive_transport import write_archive
 from driver_checks import write_report as check_drivers
@@ -53,9 +54,19 @@ def gradle(*tasks, options=()):
 
 def publish(target):
     title=target[0].upper()+target[1:]
-    modules=['gdal4k','gdal4k-runtime']
-    if target.lower().replace('wasmjs','wasm-js') in ENGINE_TARGETS:modules+=['gdal4k-engine']
-    gradle(*(f':{m}:publish{p}PublicationToMavenLocal' for m in modules for p in ['KotlinMultiplatform',title]))
+    tasks = library_publication_tasks(target)
+    if target.lower().replace('wasmjs','wasm-js') in ENGINE_TARGETS:
+        tasks += [f':gdal4k-engine:publish{p}PublicationToMavenLocal' for p in ['KotlinMultiplatform', title]]
+    gradle(*tasks)
+
+def verify_native_publication(target):
+    platform = PLATFORMS[target]
+    module = ENGINE_COORDINATES[target.lower()]
+    klibs = list((REPO/'dev/tronto/gdal4k'/module).glob('*/*-cinterop-engine.klib'))
+    manifest = json.loads((BUILD/f'engine/{platform}/manifest.json').read_text())
+    expected = manifest['artifacts'][f'engine/{platform}/libgdal4k.a']
+    if len(klibs) != 1 or native_archive_sha256(klibs[0]) != expected:
+        raise RuntimeError(f'Published {module} does not contain the verified libgdal4k.a')
 
 def consumer(target, *options):
     # Let the consumer's finally blocks retain XML and restore hidden producer
@@ -82,7 +93,7 @@ def stage(name, platforms=(), targets=(), include_root=False, include_tests=Fals
             files.add(metadata)
         files.update(BUILD/f for f in data['artifacts'])
     suffixes={'wasmJs':'wasm-js'}
-    coordinates=[m+'-'+suffixes.get(t,t.lower()) for m in ['gdal4k-runtime','gdal4k'] for t in targets]
+    coordinates=[m for t in targets for m in library_target_coordinates(t)]
     coordinates+=[ENGINE_COORDINATES[suffixes.get(t,t.lower())] for t in targets if suffixes.get(t,t.lower()) in ENGINE_TARGETS]
     if include_root:coordinates+=['gdal4k-runtime','gdal4k','gdal4k-engine',ANDROID_ENGINE]
     for coordinate in coordinates:
@@ -175,6 +186,7 @@ def main():
                 '--label', 'ci-current')
         run(sys.executable, ROOT/'verification/audit-engine.py', PLATFORMS[target])
         publish(target)
+        verify_native_publication(target)
         consumer(target,*(['--compile-only'] if cross else []),*(['--ios-device',a.ios_device] if a.ios_device else []))
         if not cross:
             check_drivers(target)
@@ -236,7 +248,9 @@ def main():
         run(sys.executable, ROOT/'verification/publish.py','--repo',REPO,'--destination',published)
         run(sys.executable, ROOT/'verification/consumer.py','--target','jvm','--no-publish','--repo',published)
         check_drivers('jvm')
-        run(sys.executable, ROOT/'verification/engine-consumer.py', '--repo', published, '--targets', 'jvm', '--jvm-binary', host_binary())
+        # Exercise the timestamped KAR through the runtime's transitive dependency.
+        run(sys.executable, ROOT/'verification/engine-consumer.py', '--repo', published,
+            '--targets', 'jvm,js,wasmJs,linuxX64', '--jvm-binary', host_binary(), '--compile')
         stage('complete-maven',targets=[*PLATFORMS,'js','wasmJs','jvm','android'],include_root=True,archive_format=a.archive_format)
         stage('jvm-maven',targets=['jvm'],include_root=True,archive_format=a.archive_format)
     elif target=='linuxArm64-run':

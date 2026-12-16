@@ -1,5 +1,9 @@
-"""Coordinate policy for independently selected GDAL engine publications."""
+"""Coordinate and payload policy for independently selected GDAL engine publications."""
+import hashlib
+from pathlib import Path
+import tomllib
 import xml.etree.ElementTree as ET
+import zipfile
 
 LIBRARY_TARGETS = ['jvm','android','js','wasm-js','macosarm64','linuxx64','linuxarm64','mingwx64','iosarm64','iossimulatorarm64']
 ENGINE_COORDINATES = {
@@ -16,12 +20,51 @@ ENGINE_TARGETS = list(ENGINE_COORDINATES)
 ANDROID_ENGINE = 'gdal4k-engine-android-arm64'
 
 
+def native_archive_sha256(klib):
+    """Hash the actual static library that a consumer will link."""
+    with zipfile.ZipFile(klib) as archive:
+        members = [n for n in archive.namelist() if n.endswith('/included/libgdal4k.a')]
+        if len(members) != 1 or b'libraryPaths=' in archive.read('default/manifest'):
+            raise ValueError(f'Expected one self-contained native archive in {klib}')
+        with archive.open(members[0]) as file:
+            return hashlib.file_digest(file, 'sha256').hexdigest()
+
+
 def is_binary_module(module):
     return module == 'gdal4k-engine' or module.startswith('gdal4k-engine-')
 
 
+def kotlin_version():
+    with (Path(__file__).resolve().parents[1] / 'gradle/libs.versions.toml').open('rb') as catalog:
+        return tomllib.load(catalog)['versions']['kotlin']
+
+
+def library_target_modules(target):
+    # The API's JS, Wasm and Native KLIBs live inside the root Kotlin Archive.
+    suffix = target.lower().replace('wasmjs', 'wasm-js')
+    if suffix not in LIBRARY_TARGETS:
+        raise ValueError('Unknown library target ' + target)
+    modules = ['gdal4k-runtime']
+    if suffix in ('jvm', 'android'):
+        modules.append('gdal4k')
+    return modules
+
+
+def library_target_coordinates(target):
+    suffix = target.lower().replace('wasmjs', 'wasm-js')
+    return [module + '-' + suffix for module in library_target_modules(target)]
+
+
+def library_publication_tasks(target):
+    title = target[0].upper() + target[1:]
+    tasks = [f':{m}:publishKotlinMultiplatformPublicationToMavenLocal' for m in ('gdal4k', 'gdal4k-runtime')]
+    tasks += [f':{m}:publish{title}PublicationToMavenLocal' for m in library_target_modules(target)]
+    return tasks
+
+
 def expected_coordinates():
-    return {m+s for m in ['gdal4k','gdal4k-runtime'] for s in ['', *['-'+t for t in LIBRARY_TARGETS]]} | {'gdal4k-engine', ANDROID_ENGINE} | set(ENGINE_COORDINATES.values())
+    targets = {m for t in LIBRARY_TARGETS for m in library_target_coordinates(t)}
+    return {'gdal4k', 'gdal4k-runtime', 'gdal4k-engine', ANDROID_ENGINE} | targets | set(ENGINE_COORDINATES.values())
 
 
 def library_version_from_repo(repo):

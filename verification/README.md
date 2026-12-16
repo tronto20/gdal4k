@@ -36,8 +36,7 @@ compatibility test, production package test, or guarantee of identical drivers.
 The web spike pins `gdal3.js@2.8.1` as an existing real engine to validate the
 interop path. It is not the final binding or build recipe. The host probes use
 installed GDAL versions, so version/driver parity remains separate work.
-The standalone compiler is Kotlin 2.4.21; production remains on its existing
-compiler and JVM-only configuration.
+Both this probe and the production modules use Kotlin 2.5.0 from the root version catalog.
 
 ## Host probes
 

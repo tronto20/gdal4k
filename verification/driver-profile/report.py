@@ -58,9 +58,13 @@ def publication_bindings(snapshot, repo, version, target, artifacts):
                 assert dependency.findtext(ns + 'version') == version, 'Mixed profile dependency version'
     native = profile_api.TARGETS[target][2].lower()
     engine = publication_policy.ENGINE_COORDINATES[native]
-    expected = {m + suffix for m in ['gdal4k', 'gdal4k-runtime'] for suffix in ['', '-jvm', '-' + native]}
+    expected = {'gdal4k', 'gdal4k-runtime', *publication_policy.library_target_coordinates('jvm'),
+                *publication_policy.library_target_coordinates(native)}
     assert coordinates == expected | {'gdal4k-engine', engine}, coordinates
     base = repo / 'dev/tronto/gdal4k'
+    api_kar = base / 'gdal4k' / version / f'gdal4k-{version}.kar.xz'
+    kar_hash = sha(snapshot / 'gdal4k/build/kar/gdal4k.kar.xz')
+    assert sha(api_kar) == kar_hash, 'Published API KAR differs from the current producer'
     production = {}
     for module in ['gdal4k', 'gdal4k-runtime']:
         current = {p.relative_to(snapshot).as_posix(): sha(p)
@@ -83,14 +87,9 @@ def publication_bindings(snapshot, repo, version, target, artifacts):
     assert jni_hash == artifacts['jvm-resources/' + resource]
     module = engine
     klib = base / module / version / f'{module}-{version}-cinterop-engine.klib'
-    with zipfile.ZipFile(klib) as archive:
-        members = [n for n in archive.namelist() if n.endswith('/included/libgdal4k.a')]
-        assert len(members) == 1
-        with archive.open(members[0]) as file:
-            native_hash = hashlib.file_digest(file, 'sha256').hexdigest()
-        assert 'libraryPaths=' not in archive.read('default/manifest').decode()
+    native_hash = publication_policy.native_archive_sha256(klib)
     assert native_hash == artifacts[f'engine/{target}/libgdal4k.a']
-    return dict(coordinates=sorted(coordinates), artifactSha256=files,
+    return dict(coordinates=sorted(coordinates), artifactSha256=files, apiKarSha256=kar_hash,
                 compiledProductionSha256=production, jniSha256=jni_hash, nativeSha256=native_hash)
 
 

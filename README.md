@@ -7,6 +7,17 @@ GDAL 3.12.4를 내장한 Kotlin Multiplatform 라이브러리입니다. JVM, And
 전체 GDAL 지원 완료를 뜻하지는 않습니다. 지원 범위와 실제 실행 증거의 기준은
 [GDAL 지원 목표](GDAL_SUPPORT.md)에 정리합니다.
 
+## Kotlin 2.5와 배포 형식
+
+Kotlin Multiplatform 앱은 Kotlin Gradle 플러그인 2.5.0 이상을 사용하세요.
+공통 API 모듈 `gdal4k`는 Kotlin 2.5의 실험적 Kotlin Archive(KAR) 형식으로 배포합니다.
+Gradle은 `.module` 메타데이터를 읽고 `.kar.xz`에서 JS, wasmJs와 6개 Native 타깃 중 해당 타깃의 코드를 꺼냅니다.
+`gdal4k-runtime`을 추가하면 API도 함께 받으므로 앱에서 KAR을 직접 내려받거나 압축을 풀 필요가 없습니다.
+JVM은 JAR, Android는 AAR을 사용합니다.
+
+`gdal4k-runtime`과 `gdal4k-engine`은 각 플랫폼에서 빌드한 C interop과 엔진을 별도로 배포합니다.
+이렇게 하면 앱은 다른 운영체제의 GDAL 바이너리를 받지 않습니다.
+
 JVM 기본 의존성에는 바이너리가 없습니다. 아래 플랫폼 좌표 중 필요한 것만 명시적으로 추가합니다. 선택한 JAR에 GDAL·JXL·PROJ 데이터가 포함되므로 별도 설치나 경로 설정은 필요하지 않습니다.
 
 Android는 API 28 이상, `arm64-v8a`만 지원합니다. Android x86/x86_64와 32비트 ARM은 지원하지 않습니다.
